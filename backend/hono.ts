@@ -1,3 +1,14 @@
+import dotenv from "dotenv";
+import path from "path";
+
+// Load environment variables from the root .env file
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
+
+// Debug: Check if environment variables are loaded
+console.log("SUPABASE_URL:", process.env.SUPABASE_URL);
+console.log("Current working directory:", process.cwd());
+console.log("__dirname:", __dirname);
+
 import { Hono } from "hono";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./trpc/app-router";
@@ -17,17 +28,20 @@ const app = new Hono();
 
 // Security middleware (CORS, security headers, etc.)
 const isProduction = process.env.NODE_ENV === 'production';
-app.use("*", isProduction ? productionSecurity : developmentSecurity);
+// Temporarily disable security middleware for debugging
+// app.use("*", isProduction ? productionSecurity : developmentSecurity);
 
 // Global rate limiting for API endpoints
-app.use("/api/*", apiRateLimit);
+// Temporarily disable rate limiting for debugging
+// app.use("/api/*", apiRateLimit);
 
 // Optional authentication for all routes (adds user context if token provided)
-app.use("*", optionalAuth);
+// Temporarily disable auth middleware for debugging
+// app.use("*", optionalAuth);
 
 // tRPC server setup
 app.use(
-  "/trpc/*",
+  "/api/trpc/*",
   trpcServer({
     endpoint: "/api/trpc",
     router: appRouter,

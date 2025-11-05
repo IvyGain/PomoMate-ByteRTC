@@ -36,7 +36,7 @@ export const PatternMemoryGame: React.FC<PatternMemoryGameProps> = ({ onComplete
     useRef(new Animated.Value(1)).current,
   ];
   
-  const patternTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const patternTimerRef = React.useRef<number | null>(null);
   
   const startGame = () => {
     setStreak(0);

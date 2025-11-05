@@ -1,50 +1,27 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   View, 
   Text, 
-  TouchableOpacity, 
   StyleSheet, 
+  TouchableOpacity, 
+  SafeAreaView, 
   ActivityIndicator,
-  Image,
   Alert,
-  Platform
+  Image
 } from 'react-native';
 import { useAuthStore } from '@/store/authStore';
-import { useThemeStore } from '@/store/themeStore';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
-import { makeRedirectUri } from 'expo-auth-session';
-
-WebBrowser.maybeCompleteAuthSession();
+import { useTheme } from '@/hooks/useTheme';
+import { useGoogleAuth } from '@/hooks/useGoogleAuth';
 
 export default function LoginScreen() {
-  const { theme } = useThemeStore();
-  const { loginWithGoogle, isLoading, error, clearError } = useAuthStore();
-  const [googleLoading, setGoogleLoading] = useState(false);
-  
-  const redirectUri = makeRedirectUri({
-    scheme: 'pomomate',
-    path: 'login'
-  });
+  const { loginWithGoogle, isLoading, error, clearError, initialize } = useAuthStore();
+  const { theme } = useTheme();
+  const { signInWithGoogle, isReady } = useGoogleAuth();
 
+  // Initialize auth service on component mount
   React.useEffect(() => {
-    console.log('=== Google OAuth Configuration ===');
-    console.log('Redirect URI:', redirectUri);
-    console.log('Platform:', Platform.OS);
-    console.log('================================');
-  }, [redirectUri]);
-
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest(
-    {
-      clientId: Platform.select({
-        ios: '773602259069-db0uo70d31rmh7lsd3fbsf36uagq3lno.apps.googleusercontent.com',
-        android: '',
-        default: '773602259069-e8e1k3gfr1cgge47743079jci75sgfvg.apps.googleusercontent.com'
-      }),
-      redirectUri,
-    },
-  );
+    initialize();
+  }, [initialize]);
 
   React.useEffect(() => {
     if (error) {
@@ -54,45 +31,21 @@ export default function LoginScreen() {
     }
   }, [error, clearError]);
 
-  const handleGoogleLogin = React.useCallback(async (idToken: string) => {
+  const handleGoogleLogin = async () => {
     try {
-      setGoogleLoading(true);
-      await loginWithGoogle(idToken);
+      await loginWithGoogle(signInWithGoogle);
     } catch (error) {
       console.error('Google login error:', error);
-    } finally {
-      setGoogleLoading(false);
-    }
-  }, [loginWithGoogle]);
-
-  React.useEffect(() => {
-    const processResponse = async () => {
-      if (response?.type === 'success') {
-        const { id_token } = response.params;
-        await handleGoogleLogin(id_token);
-      } else if (response?.type === 'error') {
-        setGoogleLoading(false);
-        Alert.alert('エラー', 'Google認証がキャンセルされました。');
-      }
-    };
-    processResponse();
-  }, [response, handleGoogleLogin]);
-
-  const handleDemoLogin = async () => {
-    try {
-      await loginWithGoogle('demo-token-123456789');
-    } catch (error) {
-      console.error('Demo login error:', error);
     }
   };
 
-  const handleGooglePress = async () => {
+  const handleDemoLogin = async () => {
     try {
-      setGoogleLoading(true);
-      await promptAsync();
-    } catch {
-      setGoogleLoading(false);
-      Alert.alert('エラー', 'Google認証を開始できませんでした。');
+      // For demo purposes, we'll create a mock user
+      // In a real app, you might want to have a separate demo auth flow
+      Alert.alert('デモログイン', 'デモ機能は開発中です。Googleログインをご利用ください。');
+    } catch (error) {
+      console.error('Demo login error:', error);
     }
   };
   
@@ -113,10 +66,10 @@ export default function LoginScreen() {
         <View style={styles.formContainer}>
           <TouchableOpacity 
             style={[styles.googleButton, { backgroundColor: '#fff' }]}
-            onPress={handleGooglePress}
-            disabled={isLoading || googleLoading || !request}
+            onPress={handleGoogleLogin}
+            disabled={isLoading || !isReady}
           >
-            {googleLoading ? (
+            {isLoading ? (
               <ActivityIndicator color="#000" />
             ) : (
               <>
@@ -138,15 +91,11 @@ export default function LoginScreen() {
           <TouchableOpacity 
             style={[styles.demoButton, { backgroundColor: theme.card }]}
             onPress={handleDemoLogin}
-            disabled={isLoading || googleLoading}
+            disabled={isLoading}
           >
-            {isLoading ? (
-              <ActivityIndicator color={theme.text} />
-            ) : (
-              <Text style={[styles.demoButtonText, { color: theme.text }]}>
-                デモアカウントでログイン
-              </Text>
-            )}
+            <Text style={[styles.demoButtonText, { color: theme.text }]}>
+              デモアカウントでログイン
+            </Text>
           </TouchableOpacity>
           
           <Text style={[styles.infoText, { color: theme.textSecondary }]}>

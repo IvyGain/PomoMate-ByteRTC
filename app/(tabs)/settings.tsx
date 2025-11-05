@@ -38,7 +38,8 @@ import {
   RotateCcw,
   Mic,
   MicOff,
-  Headphones
+  Headphones,
+  User
 } from 'lucide-react-native';
 
 export default function SettingsScreen() {
@@ -408,6 +409,13 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
             アカウント
           </Text>
+          
+          {renderSettingItem(
+            <User size={22} color={theme.text} style={styles.settingIcon} />,
+            'プロフィール設定',
+            <ChevronRight size={20} color={theme.textSecondary} />,
+            () => router.push('/profile')
+          )}
           
           {renderSettingItem(
             <Shield size={22} color={theme.text} style={styles.settingIcon} />,

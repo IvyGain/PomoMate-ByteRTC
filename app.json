@@ -99,7 +99,8 @@
     "extra": {
       "eas": {
         "projectId": "your-project-id"
-      }
+      },
+      "googleServicesFile": "./google-services.json"
     },
     "updates": {
       "fallbackToCacheTimeout": 0

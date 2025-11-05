@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import Redis from 'ioredis';
 import crypto from 'crypto';
-import logger from '../utils/logger';
+import logger, { LogCategory } from '../utils/logger';
 import metrics from '../utils/metrics';
 
 // Cache configuration interface
@@ -173,7 +173,13 @@ class CacheMiddleware {
     }
 
     try {
-      this.redis = new Redis(this.config.redisUrl, {
+      this.redis = new Redis({
+        host: this.config.redisUrl.includes('://') ? 
+          new URL(this.config.redisUrl).hostname : 
+          this.config.redisUrl.split(':')[0],
+        port: this.config.redisUrl.includes('://') ? 
+          parseInt(new URL(this.config.redisUrl).port) || 6379 : 
+          parseInt(this.config.redisUrl.split(':')[1]) || 6379,
         retryDelayOnFailover: 100,
         maxRetriesPerRequest: 3,
         lazyConnect: true
@@ -225,7 +231,7 @@ class CacheMiddleware {
           }
 
           logger.debug('Cache hit', {
-            category: 'performance',
+            category: LogCategory.PERFORMANCE,
             cacheKey,
             requestId: (req as any).id
           });
@@ -242,7 +248,7 @@ class CacheMiddleware {
         }
 
         logger.debug('Cache miss', {
-          category: 'performance',
+          category: LogCategory.PERFORMANCE,
           cacheKey,
           requestId: (req as any).id
         });
@@ -320,7 +326,7 @@ class CacheMiddleware {
             }
 
             logger.debug('Cache invalidated', {
-              category: 'performance',
+              category: LogCategory.PERFORMANCE,
               pattern: pattern || this.generateCacheKey(req),
               requestId: (req as any).id
             });
@@ -343,10 +349,11 @@ class CacheMiddleware {
       }
 
       const originalSend = res.send;
+      const self = this;
       
       res.send = function(body: any) {
         if (body && res.statusCode === 200) {
-          const etag = this.generateETag(body);
+          const etag = self.generateETag(body);
           res.set('ETag', etag);
 
           // Check if client has matching ETag
@@ -358,7 +365,7 @@ class CacheMiddleware {
         }
 
         return originalSend.call(this, body);
-      }.bind(this);
+      };
 
       next();
     };
@@ -600,20 +607,21 @@ class CacheMiddleware {
   private interceptResponse(req: Request, res: Response, cacheKey: string, ttl: number): void {
     const originalSend = res.send;
     const originalJson = res.json;
+    const self = this;
 
     res.send = function(body: any) {
-      if (this.shouldCacheResponse(res)) {
-        this.cacheResponse(cacheKey, body, res, ttl);
+      if (self.shouldCacheResponse(res)) {
+        self.cacheResponse(cacheKey, body, res, ttl);
       }
       return originalSend.call(this, body);
-    }.bind(this);
+    };
 
     res.json = function(obj: any) {
-      if (this.shouldCacheResponse(res)) {
-        this.cacheResponse(cacheKey, obj, res, ttl);
+      if (self.shouldCacheResponse(res)) {
+        self.cacheResponse(cacheKey, obj, res, ttl);
       }
       return originalJson.call(this, obj);
-    }.bind(this);
+    };
   }
 
   private shouldCacheResponse(res: Response): boolean {

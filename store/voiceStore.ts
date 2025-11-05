@@ -30,7 +30,7 @@ export interface VoiceRoom {
 
 export interface VoiceConnection {
   status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'failed';
-  quality: 'poor' | 'fair' | 'good' | 'excellent';
+  quality: 'excellent' | 'good' | 'poor' | 'bad' | 'very_bad' | 'down';
   latency?: number;
   lastError?: string;
 }
@@ -39,7 +39,7 @@ export interface VoiceSettings {
   autoJoin: boolean;
   defaultMuted: boolean;
   noiseSuppress: boolean;
-  audioQuality: 'low' | 'standard' | 'high';
+  audioQuality: 'low' | 'medium' | 'high';
   microphoneDeviceId?: string;
   speakerDeviceId?: string;
 }
@@ -83,6 +83,7 @@ interface VoiceState {
   connectWebSocket: (roomId: string, userId: string) => void;
   disconnectWebSocket: () => void;
   sendWebSocketMessage: (message: any) => void;
+  handleWebSocketMessage: (message: any) => void;
   
   // Audio actions
   setLocalMuted: (muted: boolean) => void;
@@ -97,7 +98,7 @@ const initialSettings: VoiceSettings = {
   autoJoin: true,
   defaultMuted: false,
   noiseSuppress: true,
-  audioQuality: 'standard',
+  audioQuality: 'medium',
 };
 
 const initialConnection: VoiceConnection = {

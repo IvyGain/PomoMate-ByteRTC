@@ -33,6 +33,8 @@ interface UserState extends UserStats {
   recordGamePlay: (gameId: string) => void; // Record game play
   syncWithBackend: () => Promise<void>; // Sync user data with backend
   loadFromBackend: () => Promise<void>; // Load user data from backend
+  // 新しく追加：レベルアップ処理の一元化
+  processLevelUp: (newXp: number) => { newLevel: number; levelsGained: number };
 }
 
 // XP required for each level (index is level - 1)
@@ -58,6 +60,21 @@ const getTeamSessionMultiplier = (teamSize: number): number => {
   return 1.5; // 5+ people: 50% bonus (max)
 };
 
+// 新しく追加：レベルアップ処理を一元化する関数
+const processLevelUpLogic = (currentXp: number, currentLevel: number): { newXp: number; newLevel: number; levelsGained: number } => {
+  let newXp = currentXp;
+  let newLevel = currentLevel;
+  let levelsGained = 0;
+  
+  while (newXp >= getXpForLevel(newLevel)) {
+    newXp -= getXpForLevel(newLevel);
+    newLevel += 1;
+    levelsGained += 1;
+  }
+  
+  return { newXp, newLevel, levelsGained };
+};
+
 export const useUserStore = create<UserState>()(
   persist(
     (set, get) => ({
@@ -77,6 +94,20 @@ export const useUserStore = create<UserState>()(
       teamSessionsCompleted: 0,
       teamSessionMinutes: 0,
       
+      // 新しく追加：レベルアップ処理の一元化
+      processLevelUp: (newXp: number) => {
+        const { level } = get();
+        const result = processLevelUpLogic(newXp, level);
+        
+        set({
+          xp: result.newXp,
+          level: result.newLevel,
+          xpToNextLevel: getXpForLevel(result.newLevel),
+        });
+        
+        return { newLevel: result.newLevel, levelsGained: result.levelsGained };
+      },
+
       addSession: (minutes: number, isTeamSession = false, teamSize = 1) => {
         const {
           sessions,
@@ -85,16 +116,15 @@ export const useUserStore = create<UserState>()(
           lastSessionDate,
           xp,
           level,
-          totalSessions,
           activeDays,
           totalDays,
+          totalSessions,
           teamSessionsCompleted,
           teamSessionMinutes,
         } = get();
         
-        // Calculate streak and active days
         const today = new Date().toISOString().split('T')[0];
-        const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+        const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
         
         let newStreak = streak;
         let newActiveDays = [...activeDays];
@@ -124,29 +154,16 @@ export const useUserStore = create<UserState>()(
           sessionXp = Math.round(sessionXp * multiplier);
         }
         
-        let newXp = xp + sessionXp;
-        let newLevel = level;
-        let newXpToNextLevel = getXpForLevel(newLevel);
-        
-        // Check for level up
-        while (newXp >= newXpToNextLevel) {
-          newXp -= newXpToNextLevel;
-          newLevel += 1;
-          newXpToNextLevel = getXpForLevel(newLevel);
-        }
-        
         // Update team session stats if applicable
         const newTeamSessionsCompleted = isTeamSession ? teamSessionsCompleted + 1 : teamSessionsCompleted;
         const newTeamSessionMinutes = isTeamSession ? teamSessionMinutes + minutes : teamSessionMinutes;
         
+        // 基本的な統計情報を更新（レベルアップ処理は後で一括実行）
         set({
           sessions: sessions + 1,
           totalMinutes: totalMinutes + minutes,
           streak: newStreak,
           lastSessionDate: today,
-          xp: newXp,
-          level: newLevel,
-          xpToNextLevel: newXpToNextLevel,
           totalSessions: totalSessions + 1,
           activeDays: newActiveDays,
           totalDays: newTotalDays,
@@ -154,8 +171,12 @@ export const useUserStore = create<UserState>()(
           teamSessionMinutes: newTeamSessionMinutes,
         });
         
-        // Check for new achievements
-        get().checkAchievements();
+        // セッションXPを追加してレベルアップ処理を実行
+        const newTotalXp = xp + sessionXp;
+        get().processLevelUp(newTotalXp);
+        
+        // Check for new achievements (これも追加のXPを与える可能性がある)
+        const newlyUnlocked = get().checkAchievements();
         
         // Check for special achievements
         get().checkSpecialAchievements();
@@ -200,6 +221,7 @@ export const useUserStore = create<UserState>()(
       checkAchievements: () => {
         const userStats = get();
         const newlyUnlocked: string[] = [];
+        let totalAchievementXp = 0;
         
         achievements.forEach(achievement => {
           // Skip if already unlocked
@@ -247,35 +269,24 @@ export const useUserStore = create<UserState>()(
           
           if (isUnlocked) {
             newlyUnlocked.push(achievement.id);
+            totalAchievementXp += achievement.reward;
             
-            // Add XP reward for unlocking achievement
-            const { xp, level, xpToNextLevel } = userStats;
-            
-            let achievementReward = achievement.reward;
-            
-            let newXp = xp + achievementReward;
-            let newLevel = level;
-            let newXpToNextLevel = xpToNextLevel;
-            
-            // Check for level up from achievement reward
-            while (newXp >= newXpToNextLevel) {
-              newXp -= newXpToNextLevel;
-              newLevel += 1;
-              newXpToNextLevel = getXpForLevel(newLevel);
-            }
-            
+            // 実績のアンロックのみ行い、XPとレベルアップは後で一括処理
             set({
               unlockedAchievements: [...userStats.unlockedAchievements, achievement.id],
-              xp: newXp,
-              level: newLevel,
-              xpToNextLevel: newXpToNextLevel,
             });
           }
         });
         
+        // 全ての実績報酬XPを一括でレベルアップ処理
+        if (totalAchievementXp > 0) {
+          const currentXp = get().xp;
+          get().processLevelUp(currentXp + totalAchievementXp);
+        }
+        
         return newlyUnlocked;
       },
-      
+
       checkSpecialAchievements: () => {
         const userStats = get();
         const now = new Date();
@@ -450,23 +461,11 @@ export const useUserStore = create<UserState>()(
       
       // Developer mode functions
       addXp: (amount: number) => {
-        const { xp, level, xpToNextLevel } = get();
-        let newXp = xp + amount;
-        let newLevel = level;
-        let newXpToNextLevel = xpToNextLevel;
+        const { xp } = get();
+        const newXp = xp + amount;
         
-        // Check for level up
-        while (newXp >= newXpToNextLevel) {
-          newXp -= newXpToNextLevel;
-          newLevel += 1;
-          newXpToNextLevel = getXpForLevel(newLevel);
-        }
-        
-        set({
-          xp: newXp,
-          level: newLevel,
-          xpToNextLevel: newXpToNextLevel,
-        });
+        // Use centralized level up processing
+        const { newLevel, levelsGained } = get().processLevelUp(newXp);
         
         // Check for level-based achievements
         get().checkAchievements();
@@ -517,24 +516,13 @@ export const useUserStore = create<UserState>()(
         const achievement = achievements.find(a => a.id === achievementId);
         if (!achievement) return;
         
-        // Add XP reward
-        const { xp, level, xpToNextLevel } = get();
-        let newXp = xp + achievement.reward;
-        let newLevel = level;
-        let newXpToNextLevel = xpToNextLevel;
-        
-        // Check for level up
-        while (newXp >= newXpToNextLevel) {
-          newXp -= newXpToNextLevel;
-          newLevel += 1;
-          newXpToNextLevel = getXpForLevel(newLevel);
-        }
+        // Add XP reward and process level up
+        const { xp } = get();
+        const newXp = xp + achievement.reward;
+        const { newLevel, levelsGained } = get().processLevelUp(newXp);
         
         set({
           unlockedAchievements: [...unlockedAchievements, achievementId],
-          xp: newXp,
-          level: newLevel,
-          xpToNextLevel: newXpToNextLevel,
         });
       },
     }),

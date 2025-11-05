@@ -1,15 +1,10 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { trpcClient } from '@/lib/trpc';
+import { authService, AuthUser } from '@/services/authService';
 
-export interface User {
-  id: string;
-  email: string;
-  displayName: string;
-  photoURL?: string;
-  createdAt: string;
-}
+// Re-export AuthUser as User for backward compatibility
+export type User = AuthUser;
 
 interface AuthState {
   user: User | null;
@@ -18,10 +13,13 @@ interface AuthState {
   error: string | null;
   
   // Auth actions
-  loginWithGoogle: (idToken: string) => Promise<void>;
+  loginWithGoogle: (signInFunction: () => Promise<AuthUser>) => Promise<void>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => void;
   clearError: () => void;
+  initialize: () => void;
+  resetPassword: (email: string) => Promise<void>;
+  register: (email: string, password: string, displayName?: string) => Promise<void>;
 }
 
 
@@ -34,18 +32,25 @@ export const useAuthStore = create<AuthState>()(
       isLoading: false,
       error: null,
       
-      loginWithGoogle: async (idToken: string) => {
+      initialize: () => {
+        // Set up auth state listener
+        authService.onAuthStateChanged((user) => {
+          set({ 
+            user,
+            isAuthenticated: !!user,
+            isLoading: false
+          });
+        });
+      },
+      
+      loginWithGoogle: async (signInFunction: () => Promise<AuthUser>) => {
         try {
           set({ isLoading: true, error: null });
           
-          const response = await trpcClient.auth.googleLogin.mutate({ idToken });
-          
-          if (!response.success || !response.user) {
-            throw new Error('認証に失敗しました');
-          }
+          const user = await signInFunction();
           
           set({ 
-            user: response.user, 
+            user, 
             isAuthenticated: true,
             isLoading: false 
           });
@@ -61,8 +66,14 @@ export const useAuthStore = create<AuthState>()(
         }
       },
       
-      logout: () => {
-        set({ user: null, isAuthenticated: false });
+      logout: async () => {
+        try {
+          await authService.signOut();
+          set({ user: null, isAuthenticated: false });
+        } catch (error) {
+          console.error('[AUTH] Logout error:', error);
+          set({ error: error instanceof Error ? error.message : "ログアウト中にエラーが発生しました。" });
+        }
       },
       
 
@@ -75,7 +86,41 @@ export const useAuthStore = create<AuthState>()(
         });
       },
       
-      clearError: () => set({ error: null })
+      clearError: () => set({ error: null }),
+
+      resetPassword: async (email: string) => {
+        try {
+          set({ isLoading: true, error: null });
+          await authService.resetPassword(email);
+          set({ isLoading: false });
+        } catch (error) {
+          console.error('[AUTH] Reset password error:', error);
+          set({ 
+            error: error instanceof Error ? error.message : "パスワードリセット中にエラーが発生しました。", 
+            isLoading: false 
+          });
+          throw error;
+        }
+      },
+
+      register: async (email: string, password: string, displayName?: string) => {
+        try {
+          set({ isLoading: true, error: null });
+          const user = await authService.register(email, password, displayName);
+          set({ 
+            user, 
+            isAuthenticated: true,
+            isLoading: false 
+          });
+        } catch (error) {
+          console.error('[AUTH] Registration error:', error);
+          set({ 
+            error: error instanceof Error ? error.message : "アカウント作成中にエラーが発生しました。", 
+            isLoading: false 
+          });
+          throw error;
+        }
+      }
     }),
     {
       name: 'auth-storage',

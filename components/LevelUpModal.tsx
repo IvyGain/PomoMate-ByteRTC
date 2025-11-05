@@ -16,12 +16,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 interface LevelUpModalProps {
   visible: boolean;
   level: number;
+  levelsGained?: number;
   onClose: () => void;
 }
 
 export const LevelUpModal: React.FC<LevelUpModalProps> = ({
   visible,
   level,
+  levelsGained = 1,
   onClose,
 }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -268,16 +270,24 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                 </View>
               </View>
 
-              <Text style={styles.congratsText}>LEVEL UP</Text>
+              <Text style={styles.congratsText}>
+                {levelsGained > 1 ? 'MULTIPLE LEVEL UP!' : 'LEVEL UP!'}
+              </Text>
               
               <View style={styles.levelContainer}>
-                <Text style={styles.levelNumber}>
-                  {level}
-                </Text>
+                <Text style={styles.levelNumber}>{level}</Text>
+                {levelsGained > 1 && (
+                  <Text style={styles.levelsGainedText}>
+                    +{levelsGained} LEVELS
+                  </Text>
+                )}
               </View>
-
+              
               <Text style={styles.descriptionText}>
-                Excellence{"\n"}achieved
+                {levelsGained > 1 
+                  ? `Incredible! You've gained ${levelsGained} levels and reached level ${level}!`
+                  : `Congratulations! You've reached level ${level}!`
+                }
               </Text>
 
               <TouchableOpacity
@@ -420,6 +430,14 @@ const styles = StyleSheet.create({
       height: 0,
     },
     textShadowRadius: 30,
+  },
+  levelsGainedText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#9333EA',
+    marginTop: spacing.sm,
+    letterSpacing: 1,
+    textAlign: 'center',
   },
   descriptionText: {
     fontSize: 14,

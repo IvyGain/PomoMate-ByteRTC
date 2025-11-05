@@ -4,33 +4,46 @@ import { Ionicons } from '@expo/vector-icons';
 
 interface VoiceControlsProps {
   isConnected: boolean;
+  isConnecting?: boolean;
   isMuted: boolean;
   isSpeaking: boolean;
   audioLevel: number;
-  connectionQuality: 'poor' | 'fair' | 'good' | 'excellent';
+  connectionQuality: 'excellent' | 'good' | 'poor' | 'bad' | 'very_bad' | 'down';
   onToggleMute: () => void;
   onLeaveRoom: () => void;
+  onSwitchAudioDevice?: (device: 'speaker' | 'earpiece' | 'bluetooth') => void;
+  error?: string | null;
+  lastError?: { timestamp: number; error: string; context: string } | null;
+  onClearError?: () => void;
 }
 
 const VoiceControls: React.FC<VoiceControlsProps> = ({
   isConnected,
+  isConnecting = false,
   isMuted,
   isSpeaking,
   audioLevel,
   connectionQuality,
   onToggleMute,
   onLeaveRoom,
+  onSwitchAudioDevice,
+  error,
+  lastError,
+  onClearError,
 }) => {
   const getConnectionColor = () => {
     switch (connectionQuality) {
       case 'excellent':
-        return '#22C55E';
+        return '#10B981';
       case 'good':
-        return '#84CC16';
-      case 'fair':
-        return '#F59E0B';
+        return '#3B82F6';
       case 'poor':
+        return '#F59E0B';
+      case 'bad':
+      case 'very_bad':
         return '#EF4444';
+      case 'down':
+        return '#6B7280';
       default:
         return '#6B7280';
     }
@@ -42,10 +55,14 @@ const VoiceControls: React.FC<VoiceControlsProps> = ({
         return '優秀';
       case 'good':
         return '良好';
-      case 'fair':
-        return '普通';
       case 'poor':
         return '不良';
+      case 'bad':
+        return '悪い';
+      case 'very_bad':
+        return '非常に悪い';
+      case 'down':
+        return '切断';
       default:
         return '不明';
     }
@@ -69,6 +86,33 @@ const VoiceControls: React.FC<VoiceControlsProps> = ({
     );
   };
 
+  const handleAudioDeviceSwitch = () => {
+    if (!onSwitchAudioDevice) return;
+    
+    Alert.alert(
+      '音声デバイス選択',
+      '使用する音声デバイスを選択してください',
+      [
+        {
+          text: 'スピーカー',
+          onPress: () => onSwitchAudioDevice('speaker'),
+        },
+        {
+          text: '受話器',
+          onPress: () => onSwitchAudioDevice('earpiece'),
+        },
+        {
+          text: 'Bluetooth',
+          onPress: () => onSwitchAudioDevice('bluetooth'),
+        },
+        {
+          text: 'キャンセル',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
+
   return (
     <View style={styles.container}>
       {/* Connection Status */}
@@ -81,7 +125,7 @@ const VoiceControls: React.FC<VoiceControlsProps> = ({
             ]}
           />
           <Text style={styles.connectionText}>
-            {isConnected ? `接続中 (${getConnectionText()})` : '切断中'}
+            {isConnecting ? '接続中...' : isConnected ? `接続中 (${getConnectionText()})` : '切断中'}
           </Text>
         </View>
 
@@ -123,6 +167,20 @@ const VoiceControls: React.FC<VoiceControlsProps> = ({
           </Text>
         </TouchableOpacity>
 
+        {/* Audio Device Switch Button */}
+        {onSwitchAudioDevice && (
+          <TouchableOpacity
+            style={[styles.controlButton, styles.deviceButton]}
+            onPress={handleAudioDeviceSwitch}
+            disabled={!isConnected}
+          >
+            <Ionicons name="volume-high-outline" size={24} color="#FFFFFF" />
+            <Text style={styles.buttonText}>
+              デバイス
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {/* Leave Room Button */}
         <TouchableOpacity
           style={[styles.controlButton, styles.leaveButton]}
@@ -143,8 +201,29 @@ const VoiceControls: React.FC<VoiceControlsProps> = ({
         </View>
       )}
 
+      {/* Error Display */}
+      {error && (
+        <View style={styles.errorContainer}>
+          <View style={styles.errorHeader}>
+            <Ionicons name="alert-circle-outline" size={20} color="#EF4444" />
+            <Text style={styles.errorText}>エラー</Text>
+            {onClearError && (
+              <TouchableOpacity onPress={onClearError} style={styles.clearErrorButton}>
+                <Ionicons name="close" size={16} color="#EF4444" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.errorMessage}>{error}</Text>
+          {lastError && (
+            <Text style={styles.errorContext}>
+              {lastError.context} - {new Date(lastError.timestamp).toLocaleTimeString()}
+            </Text>
+          )}
+        </View>
+      )}
+
       {/* Disconnected Warning */}
-      {!isConnected && (
+      {!isConnected && !isConnecting && (
         <View style={styles.warningContainer}>
           <Ionicons name="warning-outline" size={20} color="#F59E0B" />
           <Text style={styles.warningText}>
@@ -224,6 +303,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#7F1D1D',
     borderColor: '#EF4444',
   },
+  deviceButton: {
+    backgroundColor: '#1F2937',
+    borderColor: '#6366F1',
+  },
   leaveButton: {
     backgroundColor: '#1F2937',
     borderColor: '#EF4444',
@@ -281,6 +364,42 @@ const styles = StyleSheet.create({
     color: '#F59E0B',
     fontWeight: '500',
     marginLeft: 8,
+  },
+  errorContainer: {
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    backgroundColor: '#7F1D1D',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#EF4444',
+  },
+  errorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#EF4444',
+    fontWeight: '600',
+    flex: 1,
+    marginLeft: 8,
+  },
+  clearErrorButton: {
+    padding: 4,
+  },
+  errorMessage: {
+    fontSize: 13,
+    color: '#FCA5A5',
+    lineHeight: 18,
+  },
+  errorContext: {
+    fontSize: 11,
+    color: '#FCA5A5',
+    marginTop: 4,
+    opacity: 0.8,
   },
 });
 

@@ -44,7 +44,7 @@ class WebSocketService {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private reconnectDelay = 1000;
-  private heartbeatInterval: NodeJS.Timeout | null = null;
+  private heartbeatInterval: number | null = null;
   private isConnecting = false;
   private currentRoomId: string | null = null;
   private currentUserId: string | null = null;

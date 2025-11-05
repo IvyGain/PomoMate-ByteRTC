@@ -111,7 +111,7 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ onComplete, 
   };
   
   useEffect(() => {
-    let timer: NodeJS.Timeout | null = null;
+    let timer: number | null = null;
     
     if (gameActive && timeLeft > 0 && selectedOption === null) {
       timer = setTimeout(() => {

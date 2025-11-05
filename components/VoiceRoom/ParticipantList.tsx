@@ -49,7 +49,7 @@ const ParticipantList: React.FC<ParticipantListProps> = ({
           {/* Host indicator */}
           {participant.isHost && (
             <View style={styles.hostBadge}>
-              <Ionicons name="crown" size={12} color="#FFD700" />
+              <Ionicons name="star" size={12} color="#FFD700" />
             </View>
           )}
           

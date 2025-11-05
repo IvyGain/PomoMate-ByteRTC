@@ -42,6 +42,8 @@ export interface LogContext {
   responseTime?: number;
   category?: LogCategory;
   metadata?: Record<string, any>;
+  error?: any;
+  cacheKey?: string;
 }
 
 // Logger configuration

@@ -1,3 +1,9 @@
+import dotenv from "dotenv";
+import path from "path";
+
+// Load environment variables from the root .env file
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
 import { createClient } from '@supabase/supabase-js';
 
 interface VoiceRoom {
@@ -25,10 +31,17 @@ export class RoomManager {
   private roomParticipants: Map<string, Participant[]> = new Map();
   
   private constructor() {
-    this.supabase = createClient(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    
+    if (!supabaseUrl || !supabaseKey) {
+      console.error("Missing Supabase environment variables:");
+      console.error("SUPABASE_URL:", supabaseUrl);
+      console.error("SUPABASE_SERVICE_ROLE_KEY:", supabaseKey ? "***" : "undefined");
+      throw new Error("Supabase configuration is missing");
+    }
+    
+    this.supabase = createClient(supabaseUrl, supabaseKey);
   }
   
   public static getInstance(): RoomManager {

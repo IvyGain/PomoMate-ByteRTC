@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Modal, useWindowDimensions } from 'react-native';
 import { RotateCcw, Clock, Coffee, Bug, Zap, CheckCircle, GamepadIcon, Users, Mic, MicOff, Volume2 } from 'lucide-react-native';
 import { ProgressCircle } from './ProgressCircle';
@@ -44,12 +44,16 @@ export const Timer: React.FC = () => {
   } = useUserStore();
 
   const {
-    isConnected: isVoiceConnected,
-    isInRoom: isInVoiceRoom,
-    isMuted,
-    participants: voiceParticipants,
-    currentRoomId,
+    connection,
+    currentRoom,
+    isLocalMuted,
   } = useVoiceStore();
+  
+  const isVoiceConnected = connection.status === 'connected';
+  const isInVoiceRoom = currentRoom !== null;
+  const isMuted = isLocalMuted;
+  const voiceParticipants = currentRoom?.participants || [];
+  const currentRoomId = currentRoom?.id;
   
   // For notification when timer completes
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
@@ -59,12 +63,15 @@ export const Timer: React.FC = () => {
   
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [newLevel, setNewLevel] = useState(0);
+  const [levelsGained, setLevelsGained] = useState(0);
   
   const [showBreakGame, setShowBreakGame] = useState(false);
   
   const [showTeamSessionModal, setShowTeamSessionModal] = useState(false);
   
-  const prevLevelRef = React.useRef(level);
+  const prevLevelRef = useRef(level);
+  const levelUpTimeoutRef = useRef<number | null>(null);
+  const isProcessingLevelUpRef = useRef(false);
   
   // Start/stop team session sync when team session is active
   useEffect(() => {
@@ -100,8 +107,11 @@ export const Timer: React.FC = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
   
-  // Calculate progress (0 to 1)
-  const progress = timeRemaining / getTotalDuration();
+  // Calculate progress (0 to 1) - progress should decrease as time remaining decreases
+  const totalDuration = getTotalDuration();
+  const progress = Math.max(0, Math.min(1, 1 - (timeRemaining / totalDuration)));
+  
+
   
   useEffect(() => {
     return () => {
@@ -174,10 +184,27 @@ export const Timer: React.FC = () => {
     };
   }, [isRunning, tickTimer]);
   
+  // Improved level up detection with duplicate prevention
   useEffect(() => {
     const handleLevelUp = async () => {
-      if (level > prevLevelRef.current) {
+      // Prevent processing if already handling a level up
+      if (isProcessingLevelUpRef.current) {
+        return;
+      }
+
+      const levelDifference = level - prevLevelRef.current;
+      
+      if (levelDifference > 0) {
+        isProcessingLevelUpRef.current = true;
+        
+        // Clear any existing timeout
+        if (levelUpTimeoutRef.current) {
+          clearTimeout(levelUpTimeoutRef.current);
+        }
+        
+        // Set level up data
         setNewLevel(level);
+        setLevelsGained(levelDifference);
         setShowLevelUp(true);
         
         if (vibrationEnabled && Platform.OS !== 'web') {
@@ -185,6 +212,11 @@ export const Timer: React.FC = () => {
         }
         
         await playSound('complete');
+        
+        // Reset processing flag after a delay to prevent rapid successive level ups
+        levelUpTimeoutRef.current = setTimeout(() => {
+          isProcessingLevelUpRef.current = false;
+        }, 1000); // 1 second cooldown
       }
       
       prevLevelRef.current = level;
@@ -192,7 +224,16 @@ export const Timer: React.FC = () => {
     
     handleLevelUp();
   }, [level, vibrationEnabled, soundEnabled, playSound]);
-  
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (levelUpTimeoutRef.current) {
+        clearTimeout(levelUpTimeoutRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const handleCompletion = async () => {
       if (timeRemaining === 0 && !showCompletionMessage) {
@@ -304,8 +345,10 @@ export const Timer: React.FC = () => {
     setShowTeamSessionModal(true);
   };
   
-  const timerSize = Math.min(width * 0.7, 280);
-  const timerStrokeWidth = Math.max(timerSize / 20, 12);
+  const timerSize = Math.min((width || 400) * 0.7, 280);
+  const timerStrokeWidth = Math.min(Math.max(timerSize / 20, 8), timerSize / 4);
+  
+
   
   return (
     <View style={styles.container}>
@@ -552,6 +595,7 @@ export const Timer: React.FC = () => {
       <LevelUpModal
         visible={showLevelUp}
         level={newLevel}
+        levelsGained={levelsGained}
         onClose={() => setShowLevelUp(false)}
       />
       

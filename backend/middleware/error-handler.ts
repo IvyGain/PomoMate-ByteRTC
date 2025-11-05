@@ -246,28 +246,21 @@ function createErrorResponse(
  * Main error handler middleware
  */
 export function errorHandler() {
-  return async (c: Context, next: Next) => {
-    const requestId = generateRequestId();
-    c.set('requestId', requestId);
+  return async (err: Error | HTTPException, c: Context) => {
+    const requestId = c.get('requestId') || generateRequestId();
+    
+    // Log the error
+    logError(err, c, requestId);
 
-    try {
-      await next();
-    } catch (error) {
-      const err = error as Error;
-      
-      // Log the error
-      logError(err, c, requestId);
+    // Create error response
+    const errorResponse = createErrorResponse(err, c, requestId);
 
-      // Create error response
-      const errorResponse = createErrorResponse(err, c, requestId);
+    // Set response headers
+    c.header('X-Request-ID', requestId);
+    c.header('Content-Type', 'application/json');
 
-      // Set response headers
-      c.header('X-Request-ID', requestId);
-      c.header('Content-Type', 'application/json');
-
-      // Return error response
-      return c.json(errorResponse, errorResponse.statusCode);
-    }
+    // Return error response
+    return c.json(errorResponse, errorResponse.statusCode);
   };
 }
 
